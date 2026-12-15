@@ -1,0 +1,27 @@
+
+{
+  "id": "./",
+  "name": "NabunGin Aja",
+  "short_name": "NabunGin",
+  "description": "Aplikasi untuk mengelola tabungan, target, dan kebiasaan finansial.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f4",
+  "theme_color": "#102d27",
+  "lang": "id",
+  "categories": [
+    "finance",
+    "productivity",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
