@@ -4,9 +4,12 @@
     <img src="./icon.svg" alt="NabunGin Aja Logo" width="90" />
   </a>
 
-  <h1>NabunGin Aja</h1>
+  <br />
 
-  <p><strong>Small Steps. Real Progress.</strong></p>
+  <a href="https://nabunginaja.netlify.app">
+    <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=800&size=28&pause=1400&color=176B51&center=true&vCenter=true&repeat=true&width=480&lines=NabunGin+Aja;Small+steps.+Real+progress.;Open-Source+Local-First+App" alt="Typing Effect: NabunGin Aja, Small steps. Real progress., Open-Source Local-First App" />
+  </a>
+
   <p>Aplikasi pencatatan tabungan yang sederhana, privat, dan transparan.</p>
 
   <p>
