@@ -1,50 +1,134 @@
 <div align="center">
 
   <a href="https://nabunginaja.netlify.app">
-    <img src="./icon.svg" alt="NabunGin Aja Logo" width="76" />
+    <img src="./icon.svg" alt="NabunGin Aja Logo" width="90" />
   </a>
 
-  <a href="https://nabunginaja.netlify.app">
-    <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=800&size=28&pause=1400&color=176B51&center=true&vCenter=true&repeat=true&width=480&lines=NabunGin+Aja;Small+steps.+Real+progress.;Open-Source+Local-First+App" alt="Typing Effect" />
-  </a>
+  <h1>NabunGin Aja</h1>
+
+  <p><strong>Small Steps. Real Progress.</strong></p>
+  <p>Aplikasi pencatatan tabungan yang sederhana, privat, dan transparan.</p>
 
   <p>
     <a href="https://nabunginaja.netlify.app">
-      <img src="https://img.shields.io/badge/Live%20App-nabunginaja.netlify.app-176B51?style=for-the-badge&logo=netlify&logoColor=white" alt="Live App" />
+      <img src="https://img.shields.io/badge/Live%20App-176B51?style=for-the-badge&logo=netlify&logoColor=white" alt="Live App" />
     </a>
-    <img src="https://img.shields.io/badge/Repo-Open%20Source-102D27?style=for-the-badge&logo=github&logoColor=white" alt="Open Source" />
-    <img src="https://img.shields.io/badge/Storage-LocalStorage-E3F1E9?style=for-the-badge&labelColor=172B25&color=176B51" alt="LocalStorage" />
-    <img src="https://img.shields.io/badge/Version-1.0.1-F2C66D?style=for-the-badge&labelColor=172B25&color=F2C66D" alt="Version" />
+    <img src="https://img.shields.io/badge/Open%20Source-102D27?style=for-the-badge&logo=github&logoColor=white" alt="Open Source" />
+    <img src="https://img.shields.io/badge/Local--First-176B51?style=for-the-badge" alt="Local First" />
+    <img src="https://img.shields.io/badge/Version-1.0.1-F2C66D?style=for-the-badge&labelColor=172B25" alt="Version" />
   </p>
 
 </div>
 
 ---
 
-## Tentang Proyek
-**NabunGin Aja** adalah aplikasi web *local-first* dan **open source** (repositori publik) untuk mencatat target tabungan, transaksi, *streak*, dan proyeksi progres secara privat di browser. Karena kode sumbernya terbuka, siapa pun dapat memeriksa cara kerja aplikasi, melakukan *fork*, melaporkan *issue*, atau mengirim *pull request*.
+## ✦ About the Project
 
-## Fitur & Modul
+**NabunGin Aja** adalah aplikasi web *local-first* dan **open source** untuk membantu pengguna mengelola tabungan secara mandiri.
 
-| Icon | Modul | Link | Detail Fungsi |
-| :---: | :--- | :---: | :--- |
-| 🎯 | **Target Tabungan** | [Buka App](https://nabunginaja.netlify.app) | Membuat target, memilih *preset*, mengatur saldo awal, dan memantau progres. |
-| 📒 | **Buku Kas** | [Buka App](https://nabunginaja.netlify.app) | Mencatat pemasukan/penarikan, menghapus catatan, ekspor CSV, dan cetak dokumen. |
-| 📊 | **Insight & Heatmap** | [Buka App](https://nabunginaja.netlify.app) | Grafik tren 30 hari, *heatmap* aktivitas, estimasi waktu target, dan *achievement*. |
-| ⏰ | **Reminder & Card** | [Buka App](https://nabunginaja.netlify.app) | Pengingat jadwal setoran serta *share card* portofolio berformat PNG. |
-| 🍔 | **Burger & Format (.)** | [Buka App](https://nabunginaja.netlify.app) | Navigasi *drawer* di *topbar*, pencarian cepat, dan format nominal ribuan titik (`.`). |
+Dibangun dengan konsep sederhana: mencatat, memantau, dan memahami perkembangan keuangan tanpa perlu membuat akun atau bergantung pada server penyimpanan data pribadi.
 
-## Cara Penggunaan & Kontribusi
-- **Pengguna:** Buka [nabunginaja.netlify.app](https://nabunginaja.netlify.app) dan gunakan menu **Install aplikasi** / *Add to Home Screen* untuk pengalaman PWA.
-- **Kontributor / Open Source:** *Clone* atau *fork* repositori publik ini, edit `index.html`, `sw.js`, atau `icon.svg`, lalu uji di *local server* atau *deploy* ke Netlify.
-- **Penyimpanan Data:** Seluruh data tabungan disimpan di `localStorage` (`nabungin_aja_v1`) pada perangkat pengguna.
+Dengan kode sumber yang terbuka, siapa pun dapat mempelajari cara kerja aplikasi, melakukan *fork*, melaporkan masalah, maupun berkontribusi dalam pengembangannya.
 
-## Pengembang & Kontak
-Dikembangkan oleh **NextTerraStudio**.
+> **Small steps. Real progress.**
+>
+> Setiap langkah kecil dalam menabung adalah bagian dari kemajuan yang lebih besar.
 
-| Platform | Akun / Tautan |
-| :--- | :--- |
-| Instagram | `@nextterrastudio` |
-| TikTok | `@nextterrastudio` |
-| X | `@nextterrastudio` |
-| Discord | [discord.gg/PrPKfQezbp](https://discord.gg/PrPKfQezbp) |
+## ✦ Features & Modules
+
+| Icon | Module | Description |
+|:---:|---|---|
+| 🎯 | **Savings Goals** | Membuat target tabungan, menggunakan preset, mengatur saldo awal, dan memantau progres. |
+| 📒 | **Cash Book** | Mencatat pemasukan dan penarikan, mengelola transaksi, ekspor CSV, serta mencetak dokumen. |
+| 📊 | **Insights & Heatmap** | Grafik tren 30 hari, heatmap aktivitas, estimasi pencapaian target, dan achievement. |
+| ⏰ | **Reminder & Share Card** | Pengingat jadwal setoran dan membuat share card portofolio dalam format PNG. |
+| 🍔 | **Navigation & Formatting** | Navigasi drawer melalui topbar, pencarian cepat, dan format nominal ribuan menggunakan titik (`.`). |
+
+## ✦ Technology & Privacy
+
+| Component | Implementation |
+|---|---|
+| Architecture | Local-First |
+| Data Storage | Browser LocalStorage |
+| Storage Key | `nabungin_aja_v1` |
+| Application Type | Progressive Web App (PWA) |
+| Deployment | Netlify |
+| Source Code | HTML, CSS, JavaScript |
+
+### Privacy by Design
+
+- Data tabungan disimpan secara lokal di browser pengguna.
+- Tidak memerlukan registrasi akun untuk menggunakan aplikasi.
+- Data tidak bergantung pada database cloud.
+- Pengguna memiliki kendali atas data yang tersimpan di perangkatnya.
+
+> **Catatan:** Data LocalStorage bersifat spesifik pada browser dan perangkat. Menghapus data browser dapat menghilangkan catatan tabungan.
+
+## ✦ Getting Started
+
+### For Users
+
+1. Kunjungi [NabunGin Aja](https://nabunginaja.netlify.app).
+2. Mulai buat target tabungan.
+3. Catat transaksi secara berkala.
+4. Pantau perkembangan melalui menu Insights.
+5. Gunakan fitur **Install App / Add to Home Screen** untuk pengalaman PWA.
+
+### For Developers & Contributors
+
+Ingin mempelajari atau mengembangkan NabunGin Aja?
+
+1. Fork repositori publik.
+2. Clone repositori ke perangkat lokal.
+3. Lakukan perubahan pada file proyek.
+4. Jalankan melalui local server untuk pengujian.
+5. Kirim Pull Request apabila ingin berkontribusi.
+
+File utama proyek:
+
+```text
+NabunGin-Aja/
+├── index.html
+├── sw.js
+├── icon.svg
+└── README.md
+```
+
+*Struktur di atas merupakan gambaran file utama proyek.*
+
+## ✦ Developer
+
+<div align="center">
+
+### NextTerraStudio
+
+*Building useful digital experiences.*
+
+</div>
+
+<p align="center">
+  <a href="https://www.instagram.com/nextterrastudio/" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram" />
+  </a>
+  <a href="https://www.tiktok.com/@nextterrastudio" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white" alt="TikTok" />
+  </a>
+  <a href="https://x.com/nextterrastudio" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white" alt="X" />
+  </a>
+  <a href="https://discord.gg/PrPKfQezbp" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" />
+  </a>
+</p>
+
+---
+
+<div align="center">
+
+**NabunGin Aja · 2026**
+
+Made with purpose by **NextTerraStudio**.
+
+<sub>Small steps. Real progress.</sub>
+
+</div>
