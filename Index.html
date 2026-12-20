@@ -844,6 +844,18 @@ content="https://nabunginaja.netlify.app/og-image.png">
         text-align: left;
       }
     }
+
+    .pace{margin-top:11px;padding:9px 11px;border-radius:12px;background:var(--green-soft);color:var(--green-dark);font-size:11px;line-height:1.5}
+    .chips{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 0}
+    .chip{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:20px;padding:7px 13px;font-size:12px;font-weight:700}
+    .chip.active{background:var(--green-dark);border-color:var(--green-dark);color:#fff}
+    .flow-row{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;margin-top:11px}
+    .flow-bar{height:7px;border-radius:6px;background:var(--green);margin:2px 0}
+    .flow-bar.out{background:var(--red)}
+    .mini-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+    .mini-grid div{background:var(--surface-2);border-radius:13px;padding:10px;min-width:0}
+    .mini-grid strong{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+    .chip:focus-visible,.btn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
   </style>
 </head>
 
@@ -922,6 +934,14 @@ let tipIndex = 0;
 let deferredInstallPrompt = null;
 let swRegistration = null;
 let toastTimer = null;
+let ledgerFilter = "all";
+let portfolioTheme = 0;
+let pendingRestore = null;
+const PF_THEMES = [
+  { name: "Hutan", a: "#0d2a24", b: "#1f7a5c", accent: "#f2c66d", ink: "#ffffff", mute: "rgba(255,255,255,.66)", soft: "rgba(255,255,255,.11)" },
+  { name: "Malam", a: "#10131f", b: "#2b2f55", accent: "#9fd8ff", ink: "#ffffff", mute: "rgba(255,255,255,.62)", soft: "rgba(255,255,255,.09)" },
+  { name: "Terang", a: "#f3f6f1", b: "#dcebe1", accent: "#176b51", ink: "#14261f", mute: "rgba(20,38,31,.62)", soft: "rgba(23,107,81,.10)" }
+];
 
 const main = document.getElementById("main");
 const modal = document.getElementById("modal");
@@ -1188,6 +1208,131 @@ function emptyState(title, description) {
   `;
 }
 
+function txGoalName(tx) { return getGoal(tx.goalId)?.name || tx.goalName || "Target dihapus"; }
+function monthKey(d) { return String(d).slice(0, 7); }
+function monthLabel(key) { return new Date(key + "-01T00:00:00").toLocaleDateString("id-ID", { month: "short", year: "2-digit" }); }
+
+function monthlyFlow(n = 6) {
+  const out = [], now = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    out.push({ key: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), dep: 0, wd: 0 });
+  }
+  state.transactions.forEach(tx => {
+    const row = out.find(r => r.key === monthKey(tx.date));
+    if (row) row[tx.type === "deposit" ? "dep" : "wd"] += numberValue(tx.amount);
+  });
+  return out;
+}
+
+function paceHtml(goal) {
+  if (!goal.deadline || goal.saved >= goal.target) return "";
+  const left = goal.target - goal.saved;
+  const days = Math.ceil((dateFromKey(goal.deadline) - dateFromKey(localDateKey())) / 864e5);
+  const when = formatDate(goal.deadline);
+  if (days <= 0) return `<div class="pace">Tenggat ${when} sudah lewat. Sisa ${money(left)}.</div>`;
+  return `<div class="pace">Tenggat ${when}, ${days} hari lagi. Perlu ${money(Math.ceil(left / days))}/hari, ${money(Math.ceil(left / Math.max(1, days / 7)))}/minggu, atau ${money(Math.ceil(left / Math.max(1, days / 30)))}/bulan.</div>`;
+}
+
+function renderCashflow() {
+  const rows = monthlyFlow(6);
+  const max = Math.max(1, ...rows.flatMap(r => [r.dep, r.wd]));
+  const dep = rows.reduce((a, r) => a + r.dep, 0), wd = rows.reduce((a, r) => a + r.wd, 0);
+  return `<div class="section card"><h2>Arus kas bulanan</h2>
+    <p class="small muted">Setoran (hijau) dan penarikan (merah) 6 bulan terakhir.</p>
+    ${rows.map(r => `<div class="flow-row"><span class="tiny muted">${monthLabel(r.key)}</span>
+      <div><div class="flow-bar" style="width:${r.dep / max * 100}%"></div><div class="flow-bar out" style="width:${r.wd / max * 100}%"></div></div>
+      <span class="tiny bold ${r.dep >= r.wd ? "green" : "red"}">${r.dep >= r.wd ? "+" : "−"}${money(Math.abs(r.dep - r.wd))}</span></div>`).join("")}
+    <p class="form-hint">Masuk ${money(dep)}, keluar ${money(wd)}, bersih ${money(dep - wd)}. Rasio simpan ${dep ? Math.round((dep - wd) / dep * 100) : 0}%.</p></div>`;
+}
+
+function renderComposition() {
+  const total = totalSaved();
+  if (!total) return "";
+  return `<div class="section card"><h2>Komposisi tabungan</h2>${[...state.goals].filter(g => g.saved > 0).sort((a, b) => b.saved - a.saved).map(g => {
+    const pc = g.saved / total * 100;
+    return `<div style="margin-top:12px"><div class="goal-top"><span class="small bold">${escapeHtml(g.name)}</span><span class="small muted">${pc.toFixed(0)}% dari total, ${money(g.saved)}</span></div><div class="progress"><span style="width:${pc}%"></span></div></div>`;
+  }).join("")}</div>`;
+}
+
+/* ===== BACKUP & RESTORE (JSON) ===== */
+function backupData() {
+  state.meta = { ...(state.meta || {}), lastBackup: new Date().toISOString() };
+  saveState();
+  const payload = { app: "nabungin-aja", version: 1, exportedAt: state.meta.lastBackup, data: state };
+  downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }), `nabungin-backup-${todayInput()}.json`);
+  showToast("Backup JSON berhasil dibuat.");
+  render();
+}
+
+function sanitizeBackup(raw) {
+  const d = raw && raw.data ? raw.data : raw;
+  if (!d || typeof d !== "object" || !d.profile || !Array.isArray(d.goals)) throw new Error("format");
+  const num = v => Math.max(0, Math.floor(Number(v) || 0));
+  const str = (v, n) => cleanUserText(String(v ?? "")).slice(0, n);
+  const isDate = v => /^\d{4}-\d{2}-\d{2}/.test(String(v || ""));
+  return {
+    profile: { name: str(d.profile.name, 35).trim() || "Teman", createdAt: d.profile.createdAt || new Date().toISOString() },
+    goals: d.goals.filter(g => g && g.id).map(g => ({
+      id: String(g.id), name: str(g.name, 45) || "Target", target: Math.max(1, num(g.target)), saved: num(g.saved),
+      deadline: isDate(g.deadline) ? String(g.deadline).slice(0, 10) : null,
+      createdAt: g.createdAt || new Date().toISOString(), doneAt: g.doneAt || null
+    })),
+    transactions: (Array.isArray(d.transactions) ? d.transactions : []).filter(t => t && t.id && num(t.amount) > 0 && isDate(t.date)).map(t => ({
+      id: String(t.id), goalId: String(t.goalId || ""), goalName: str(t.goalName, 45), amount: num(t.amount),
+      type: t.type === "withdraw" ? "withdraw" : "deposit", date: String(t.date).slice(0, 10),
+      note: str(t.note, 70), createdAt: t.createdAt || new Date().toISOString()
+    })),
+    reminders: (Array.isArray(d.reminders) ? d.reminders : []).filter(r => r && r.id),
+    meta: { lastBackup: d.meta?.lastBackup || null }
+  };
+}
+
+function handleRestoreFile(file) {
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) return showToast("File terlalu besar untuk backup NabunGin.");
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      pendingRestore = sanitizeBackup(JSON.parse(reader.result));
+    } catch (e) {
+      return showToast("File backup tidak valid. Pilih file .json dari NabunGin.");
+    }
+    const r = pendingRestore;
+    openModal(`
+      <div class="sheet-head"><h2>Pulihkan data?</h2></div>
+      <p class="small">Backup milik <strong>${escapeHtml(r.profile.name)}</strong>: ${r.goals.length} target, ${r.transactions.length} transaksi, ${r.reminders.length} reminder.</p>
+      ${state ? `<p class="small red">Data yang ada sekarang akan diganti. Buat backup dulu kalau perlu.</p>` : ""}
+      <div class="quick-actions">
+        <button class="btn outline" data-action="restore-cancel">Batal</button>
+        <button class="btn" data-action="restore-confirm">Pulihkan</button>
+      </div>`);
+  };
+  reader.onerror = () => showToast("Gagal membaca file.");
+  reader.readAsText(file);
+}
+
+function confirmRestore() {
+  if (!pendingRestore) return;
+  state = pendingRestore;
+  pendingRestore = null;
+  saveState();
+  closeModal();
+  activeTab = "overview";
+  render();
+  showToast("Data berhasil dipulihkan.");
+}
+
+function obPlanHint() {
+  const total = obDraft.goals.reduce((a, g) => a + numberValue(g.target), 0);
+  const need = Math.max(0, total - numberValue(obDraft.opening));
+  const m = obDraft.months || 12;
+  return need
+    ? `Total target ${money(total)}. Untuk tercapai dalam ${m} bulan, sisihkan sekitar ${money(Math.ceil(need / m))}/bulan atau ${money(Math.ceil(need / (m * 30)))}/hari.`
+    : "Saldo awalmu sudah menutup total target. Mantap!";
+}
+function refreshObHint() { const el = document.getElementById("ob-hint"); if (el) el.textContent = obPlanHint(); }
+
 /* ========================================
    ONBOARDING (3-STEP WIZARD)
 ======================================== */
@@ -1213,7 +1358,8 @@ function openOnboarding() {
 
 function renderOnboardingStep() {
   const s = obDraft.step;
-  const presets = ["Dana Darurat", "Smartphone", "Laptop", "Liburan", "Kendaraan"];
+  const presets = [["Dana Darurat", 3000000], ["Smartphone", 5000000], ["Laptop", 8000000], ["Liburan", 4000000], ["Kendaraan", 15000000]]
+    .filter(([n]) => !obDraft.goals.some(g => g.name === n));
 
   let bodyHtml = "";
 
@@ -1229,6 +1375,9 @@ function renderOnboardingStep() {
         </div>
         <button class="btn full" type="submit">Lanjut →</button>
       </form>
+      <label class="text-btn" style="display:block;text-align:center;margin-top:14px">Sudah punya file backup? Pulihkan di sini
+        <input type="file" id="restore-file" accept="application/json,.json" hidden>
+      </label>
     `;
   } else if (s === 2) {
     bodyHtml = `
@@ -1238,9 +1387,9 @@ function renderOnboardingStep() {
       </div>
 
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
-        ${presets.map(p => `
+        ${presets.map(([p, amt]) => `
           <button type="button" class="pill gray" style="border:0;cursor:pointer"
-            data-action="ob-preset" data-val="${p}">+ ${p}</button>
+            data-action="ob-preset" data-val="${p}" data-amt="${amt}">+ ${p}</button>
         `).join("")}
       </div>
 
@@ -1295,6 +1444,14 @@ function renderOnboardingStep() {
           </select>
         </div>
       ` : ""}
+
+      <div class="form-group">
+        <label for="ob-months">Mau tercapai dalam berapa lama?</label>
+        <select class="field" id="ob-months">
+          ${[3, 6, 12, 24].map(m => `<option value="${m}" ${(obDraft.months || 12) === m ? "selected" : ""}>${m} bulan</option>`).join("")}
+        </select>
+        <div class="pace" id="ob-hint">${obPlanHint()}</div>
+      </div>
 
       <div class="quick-actions">
         <button class="btn outline" type="button" data-action="ob-prev">← Kembali</button>
@@ -1455,14 +1612,14 @@ function goalCard(goal, allowDelete = false) {
         <span>${pct.toFixed(1)}%</span>
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:13px">
-        ${allowDelete && state.goals.length > 1 ? `
-          <button class="text-btn red" data-action="delete-goal" data-id="${goal.id}">
-            Hapus target
-          </button>
-        ` : `<span></span>`}
-        <button class="btn small-btn" data-action="deposit"
-          data-id="${goal.id}">+ Tambah tabungan</button>
+      ${paceHtml(goal)}
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:13px">
+        ${allowDelete ? `<button class="text-btn red" data-action="delete-goal" data-id="${goal.id}">Hapus target</button>` : `<span></span>`}
+        <div style="display:flex;gap:7px">
+          ${goal.saved > 0 ? `<button class="btn small-btn outline" data-action="withdraw" data-id="${goal.id}">Tarik uang</button>` : ""}
+          <button class="btn small-btn" data-action="deposit" data-id="${goal.id}">+ Tambah tabungan</button>
+        </div>
       </div>
     </div>
   `;
@@ -1491,21 +1648,45 @@ function renderGoals() {
       </div>
 
       <div class="section">
-        ${state.goals.map(g => goalCard(g, true)).join("")}
+        ${state.goals.length ? state.goals.map(g => goalCard(g, true)).join("") : emptyState("Belum ada target", "Tambah target untuk mulai menabung.")}
       </div>
     </div>
   `;
 }
 
-function deleteGoal(id) {
-  if (state.goals.length <= 1) {
-    return showToast("Minimal harus ada satu target tabungan.");
-  }
+function openDeleteGoal(id) {
+  const goal = getGoal(id);
+  if (!goal) return;
+  const count = state.transactions.filter(tx => tx.goalId === id).length;
+  openModal(`
+    <div class="sheet-head"><h2>Hapus target?</h2>
+      <button class="close-btn" data-action="close-modal">×</button></div>
+    <p class="small">Target <strong>${escapeHtml(goal.name)}</strong> akan dihapus.</p>
+    <div class="card" style="box-shadow:none;margin:12px 0">
+      <div class="small muted">${goal.saved > 0 ? `Saldo ${money(goal.saved)} ditarik otomatis dan dicatat sebagai penarikan di Buku kas.` : "Target ini belum punya saldo."}</div>
+      <div class="small muted" style="margin-top:6px">${count} riwayat transaksi tetap tersimpan di Buku kas.</div>
+    </div>
+    <div class="quick-actions">
+      <button class="btn outline" data-action="close-modal">Batal</button>
+      <button class="btn" style="background:var(--red)" data-action="confirm-delete-goal" data-id="${id}">${goal.saved > 0 ? "Tarik dan hapus" : "Hapus target"}</button>
+    </div>`);
+}
 
+function deleteGoal(id) {
+  const goal = getGoal(id);
+  if (!goal) return;
+  state.transactions.forEach(tx => { if (tx.goalId === id) tx.goalName = goal.name; });
+  if (goal.saved > 0) {
+    state.transactions.push({
+      id: uid(), goalId: id, goalName: goal.name, amount: goal.saved, type: "withdraw",
+      date: todayInput(), note: `Penarikan saat target "${goal.name}" dihapus`, createdAt: new Date().toISOString()
+    });
+  }
   state.goals = state.goals.filter(g => g.id !== id);
   saveState();
+  closeModal();
   render();
-  showToast("Target berhasil dihapus.");
+  showToast(goal.saved > 0 ? `Target dihapus. ${money(goal.saved)} dicatat sebagai penarikan.` : "Target dihapus.");
 }
 
 function openAddGoal() {
@@ -1526,6 +1707,11 @@ function openAddGoal() {
         <input class="field" name="target" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" data-money-input maxlength="24"
           min="1" placeholder="Contoh: 2500000" required>
       </div>
+      <div class="form-group">
+        <label>Tenggat (opsional)</label>
+        <input class="field" name="deadline" type="date" min="${todayInput()}">
+        <div class="form-hint">Diisi agar kamu tahu berapa yang perlu ditabung per hari, minggu, dan bulan.</div>
+      </div>
       <button class="btn full" type="submit">Simpan target</button>
     </form>
   `, { focus: "[name='name']" });
@@ -1535,7 +1721,7 @@ function openAddGoal() {
    TRANSACTIONS
 ======================================== */
 
-function openDeposit(goalId = "") {
+function openDeposit(goalId = "", type = "deposit") {
   if (!state.goals.length) return showToast("Buat target terlebih dahulu.");
 
   const options = state.goals.map(goal => `
@@ -1554,8 +1740,8 @@ function openDeposit(goalId = "") {
       <div class="form-group">
         <label>Jenis transaksi</label>
         <select class="field" name="type">
-          <option value="deposit">Pemasukan / setoran</option>
-          <option value="withdraw">Penarikan tabungan</option>
+          <option value="deposit" ${type === "deposit" ? "selected" : ""}>Pemasukan / setoran</option>
+          <option value="withdraw" ${type === "withdraw" ? "selected" : ""}>Penarikan tabungan</option>
         </select>
       </div>
 
@@ -2137,6 +2323,9 @@ function renderInsights() {
         </div>
       </div>
 
+      ${renderCashflow()}
+      ${renderComposition()}
+
       <div class="section card">
         <h2>Heatmap aktivitas</h2>
         <p class="small muted">Setiap kotak menunjukkan aktivitas setoran pada satu hari.</p>
@@ -2291,6 +2480,8 @@ function drawTrendChart(canvasId) {
 
 function renderLedger() {
   const txs = sortedTransactions();
+  const shown = ledgerFilter === "all" ? txs : txs.filter(tx => tx.type === ledgerFilter);
+  const cur = monthlyFlow(1)[0];
   const deposits = txs
     .filter(tx => tx.type === "deposit")
     .reduce((sum, tx) => sum + tx.amount, 0);
@@ -2321,13 +2512,27 @@ function renderLedger() {
         <button class="btn secondary" data-action="print-cashbook">Cetak dokumen</button>
       </div>
 
+      <div class="card" style="margin-top:12px">
+        <div class="small bold">Bulan ini (${monthLabel(cur.key)})</div>
+        <div class="mini-grid">
+          <div><span class="tiny muted">Masuk</span><strong class="green">${money(cur.dep)}</strong></div>
+          <div><span class="tiny muted">Keluar</span><strong class="red">${money(cur.wd)}</strong></div>
+          <div><span class="tiny muted">Bersih</span><strong>${money(cur.dep - cur.wd)}</strong></div>
+        </div>
+      </div>
+
+      <div class="chips">
+        ${[["all", "Semua"], ["deposit", "Pemasukan"], ["withdraw", "Penarikan"]].map(([v, l]) =>
+          `<button class="chip ${ledgerFilter === v ? "active" : ""}" data-action="ledger-filter" data-val="${v}">${l}</button>`).join("")}
+      </div>
+
       <div class="section card">
         <div class="section-head">
           <h2>Riwayat kas</h2>
           <button class="text-btn" data-action="export-csv">Ekspor CSV</button>
         </div>
 
-        ${txs.length ? txs.map(tx => {
+        ${shown.length ? shown.map(tx => {
           const goal = getGoal(tx.goalId);
           const isDeposit = tx.type === "deposit";
 
@@ -2336,7 +2541,7 @@ function renderLedger() {
               <div style="min-width:0">
                 <div class="ledger-title">${escapeHtml(tx.note || "Transaksi")}</div>
                 <div class="tiny muted">
-                  ${formatDate(tx.date)} · ${escapeHtml(goal?.name || "Target dihapus")}
+                  ${formatDate(tx.date)} · ${escapeHtml(txGoalName(tx))}
                 </div>
                 <button class="text-btn red"
                   data-action="delete-transaction" data-id="${tx.id}">
@@ -2377,7 +2582,7 @@ function exportCSV() {
     rows.push([
       tx.date,
       tx.type === "deposit" ? "Pemasukan" : "Penarikan",
-      goal?.name || "Target dihapus",
+      txGoalName(tx),
       tx.note || "",
       tx.amount
     ]);
@@ -2398,7 +2603,7 @@ function printCashBook() {
       <tr>
         <td>${escapeHtml(formatDate(tx.date))}</td>
         <td>${tx.type === "deposit" ? "Pemasukan" : "Penarikan"}</td>
-        <td>${escapeHtml(goal?.name || "-")}</td>
+        <td>${escapeHtml(txGoalName(tx))}</td>
         <td>${escapeHtml(tx.note || "-")}</td>
         <td>${money(tx.amount)}</td>
       </tr>
@@ -2437,98 +2642,65 @@ function printCashBook() {
 ======================================== */
 
 function portfolioCanvas() {
+  const T = PF_THEMES[portfolioTheme] || PF_THEMES[0];
+  const W = 1080, H = 1350, F = "Inter, Arial, sans-serif";
   const canvas = document.createElement("canvas");
-  canvas.width = 1080;
-  canvas.height = 1350;
+  canvas.width = W; canvas.height = H;
+  const x = canvas.getContext("2d");
+  const rr = (px, py, w, h, r, fill) => {
+    x.fillStyle = fill; x.beginPath();
+    if (x.roundRect) x.roundRect(px, py, w, h, r); else x.rect(px, py, w, h);
+    x.fill();
+  };
+  const txt = (s, px, py, size, color, weight = "400", align = "left", max) => {
+    x.font = `${weight} ${size}px ${F}`; x.fillStyle = color; x.textAlign = align;
+    max ? x.fillText(String(s), px, py, max) : x.fillText(String(s), px, py);
+  };
 
-  const ctx = canvas.getContext("2d");
-  const w = canvas.width;
-  const h = canvas.height;
+  const g = x.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, T.a); g.addColorStop(1, T.b);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.strokeStyle = T.soft; x.lineWidth = 2;
+  for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(990, 90, 80 + i * 55, 0, Math.PI * 2); x.stroke(); }
 
-  const gradient = ctx.createLinearGradient(0, 0, w, h);
-  gradient.addColorStop(0, "#102d27");
-  gradient.addColorStop(1, "#176b51");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, w, h);
+  const name = String(state.profile.name || "Teman");
+  x.fillStyle = T.accent; x.beginPath(); x.arc(135, 130, 50, 0, Math.PI * 2); x.fill();
+  txt(name.charAt(0).toUpperCase(), 135, 150, 50, T.a === "#f3f6f1" ? "#ffffff" : T.a, "800", "center");
+  txt("Portofolio tabungan", 210, 117, 26, T.mute, "500", "left");
+  txt(name, 210, 165, 48, T.ink, "800", "left", 640);
 
-  ctx.strokeStyle = "rgba(255,255,255,.10)";
-  ctx.lineWidth = 3;
+  const saved = totalSaved(), target = totalTarget();
+  const pct = target > 0 ? Math.min(100, saved / target * 100) : 0;
+  rr(65, 245, 950, 340, 36, T.soft);
+  txt("Total tabungan terkumpul", 105, 320, 30, T.mute, "500");
+  txt(money(saved), 105, 425, 92, T.ink, "800", "left", 870);
+  rr(105, 470, 870, 18, 9, T.soft);
+  if (pct > 0) rr(105, 470, Math.max(18, 870 * pct / 100), 18, 9, T.accent);
+  txt(`${pct.toFixed(1)}% dari ${money(target)}`, 105, 538, 28, T.mute, "500");
 
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.arc(940, 150, 90 + i * 45, 0, Math.PI * 2);
-    ctx.stroke();
-  }
+  const done = state.goals.filter(gl => gl.saved >= gl.target).length;
+  const stats = [[`${getStreak()} hari`, "Streak"], [`${getAchievements().filter(a => a.unlocked).length}/8`, "Achievement"], [`${done}/${state.goals.length}`, "Target selesai"]];
+  stats.forEach(([v, l], i) => {
+    const bx = 65 + i * 322;
+    rr(bx, 625, 306, 150, 28, T.soft);
+    txt(v, bx + 28, 695, 44, T.ink, "800", "left", 250);
+    txt(l, bx + 28, 745, 24, T.mute, "500");
+  });
 
-  ctx.fillStyle = "#d6eadf";
-  ctx.font = "bold 34px Arial";
-  ctx.fillText("NABUNGIN AJA", 85, 105);
+  txt("Target unggulan", 85, 850, 32, T.ink, "800");
+  const top = [...state.goals].sort((a, b) => goalPercent(b) - goalPercent(a)).slice(0, 3);
+  if (!top.length) txt("Belum ada target. Mulai dari yang kecil.", 85, 925, 30, T.mute);
+  top.forEach((gl, i) => {
+    const y = 885 + i * 115, p = goalPercent(gl);
+    txt(gl.name, 85, y + 40, 34, T.ink, "700", "left", 620);
+    txt(`${p.toFixed(0)}%`, 995, y + 40, 34, T.accent, "800", "right");
+    rr(85, y + 58, 910, 14, 7, T.soft);
+    if (p > 0) rr(85, y + 58, Math.max(14, 910 * p / 100), 14, 7, T.accent);
+    txt(`${money(gl.saved)} dari ${money(gl.target)}`, 85, y + 98, 22, T.mute, "500");
+  });
 
-  ctx.fillStyle = "rgba(255,255,255,.65)";
-  ctx.font = "27px Arial";
-  ctx.fillText("MY SAVINGS PORTFOLIO", 85, 155);
-
-  ctx.fillStyle = "rgba(255,255,255,.12)";
-  ctx.beginPath();
-  ctx.roundRect(65, 225, 950, 415, 35);
-  ctx.fill();
-
-  ctx.fillStyle = "#c8e0d2";
-  ctx.font = "30px Arial";
-  ctx.fillText("TOTAL TABUNGAN TERKUMPUL", 105, 310);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 82px Arial";
-  ctx.fillText(money(totalSaved()), 105, 425);
-
-  ctx.fillStyle = "rgba(255,255,255,.7)";
-  ctx.font = "28px Arial";
-  ctx.fillText("Pemilik tabungan", 105, 530);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 43px Arial";
-  ctx.fillText(
-    String(state.profile.name).slice(0, 27),
-    105, 590
-  );
-
-  const topGoal = [...state.goals].sort((a, b) => b.saved - a.saved)[0];
-
-  ctx.fillStyle = "#c8e0d2";
-  ctx.font = "29px Arial";
-  ctx.fillText("TARGET PALING BANYAK DITABUNG", 85, 750);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 45px Arial";
-  const goalName = topGoal ? topGoal.name.slice(0, 28) : "Belum ada target";
-  ctx.fillText(goalName, 85, 825);
-
-  ctx.font = "32px Arial";
-  ctx.fillStyle = "#d6eadf";
-  ctx.fillText(
-    topGoal ? `${money(topGoal.saved)} dari ${money(topGoal.target)}` : "Mulai buat target pertamamu.",
-    85, 890
-  );
-
-  const unlocked = getAchievements().filter(item => item.unlocked).length;
-
-  ctx.fillStyle = "rgba(255,255,255,.12)";
-  ctx.beginPath();
-  ctx.roundRect(85, 990, 910, 145, 25);
-  ctx.fill();
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 38px Arial";
-  ctx.fillText(`${getStreak()} HARI STREAK`, 120, 1050);
-  ctx.font = "28px Arial";
-  ctx.fillStyle = "#c8e0d2";
-  ctx.fillText(`${unlocked} achievement terbuka`, 120, 1100);
-
-  ctx.fillStyle = "rgba(255,255,255,.65)";
-  ctx.font = "24px Arial";
-  ctx.fillText("Small steps. Real progress.", 85, 1240);
-  ctx.fillText("NabunGin Aja", 85, 1280);
-
+  txt("Small steps. Real progress.", 85, 1290, 26, T.mute, "500");
+  txt("NabunGin Aja", 995, 1290, 26, T.ink, "800", "right");
   return canvas;
 }
 
@@ -2750,11 +2922,26 @@ function renderMore() {
         </p>
 
         <canvas id="portfolio-preview" class="portfolio-canvas"></canvas>
+        <div class="chips">
+          ${PF_THEMES.map((t, i) => `<button class="chip ${portfolioTheme === i ? "active" : ""}" data-action="portfolio-theme" data-val="${i}">${t.name}</button>`).join("")}
+        </div>
 
         <div class="quick-actions">
           <button class="btn" data-action="share-portfolio">Bagikan gambar</button>
           <button class="btn secondary" data-action="save-portfolio">Simpan PNG</button>
         </div>
+      </div>
+
+      <div class="section card">
+        <h2>Backup dan pemulihan</h2>
+        <p class="small muted">Simpan data ke file JSON supaya aman saat ganti HP atau browser. Backup terakhir: ${state.meta?.lastBackup ? formatDate(state.meta.lastBackup) : "belum pernah"}.</p>
+        <div class="quick-actions">
+          <button class="btn" data-action="backup">Backup JSON</button>
+          <label class="btn secondary" style="text-align:center;cursor:pointer">Pulihkan data
+            <input type="file" id="restore-file" accept="application/json,.json" hidden>
+          </label>
+        </div>
+        <p class="form-hint">Memulihkan akan mengganti semua data di perangkat ini.</p>
       </div>
 
       <div class="section card">
@@ -2933,6 +3120,7 @@ document.addEventListener("submit", async event => {
       id: uid(),
       name,
       target,
+      deadline: form.elements.deadline.value || null,
       saved: 0,
       createdAt: new Date().toISOString(),
       doneAt: null
@@ -2991,9 +3179,38 @@ document.addEventListener("click", event => {
       break;
 
     case "delete-goal":
-      if (confirm("Hapus target ini? Saldo pada target ini tidak akan dihitung lagi di total tabungan.")) {
-        deleteGoal(id);
-      }
+      openDeleteGoal(id);
+      break;
+
+    case "confirm-delete-goal":
+      deleteGoal(id);
+      break;
+
+    case "withdraw":
+      openDeposit(id || "", "withdraw");
+      break;
+
+    case "ledger-filter":
+      ledgerFilter = button.dataset.val;
+      render();
+      break;
+
+    case "portfolio-theme":
+      portfolioTheme = Number(button.dataset.val) || 0;
+      render();
+      break;
+
+    case "backup":
+      backupData();
+      break;
+
+    case "restore-confirm":
+      confirmRestore();
+      break;
+
+    case "restore-cancel":
+      pendingRestore = null;
+      if (state) closeModal(); else openOnboarding();
       break;
 
     case "deposit":
@@ -3037,10 +3254,12 @@ document.addEventListener("click", event => {
 
     case "ob-preset": {
       const emptyIdx = obDraft.goals.findIndex(g => !g.name.trim());
+      const amt = Number(button.dataset.amt) || "";
       if (emptyIdx !== -1) {
         obDraft.goals[emptyIdx].name = button.dataset.val;
+        if (!numberValue(obDraft.goals[emptyIdx].target)) obDraft.goals[emptyIdx].target = amt;
       } else if (obDraft.goals.length < 8) {
-        obDraft.goals.push({ name: button.dataset.val, target: "" });
+        obDraft.goals.push({ name: button.dataset.val, target: amt });
       }
       renderOnboardingStep();
       break;
@@ -3153,6 +3372,13 @@ document.addEventListener("input", event => {
 
   if (event.target.id === "ob-opening") {
     obDraft.opening = numberValue(event.target.value);
+    refreshObHint();
+    return;
+  }
+
+  if (event.target.id === "ob-months") {
+    obDraft.months = Number(event.target.value) || 12;
+    refreshObHint();
     return;
   }
 
@@ -3167,6 +3393,21 @@ document.addEventListener("input", event => {
     obDraft.goals[idx][field] = field === "target"
       ? numberValue(event.target.value)
       : event.target.value;
+    refreshObHint();
+  }
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !state && event.target.matches("[data-ob-field], #ob-opening")) {
+    event.preventDefault();
+    document.querySelector("[data-action='ob-next'], [data-action='ob-finish']")?.click();
+  }
+});
+
+document.addEventListener("change", event => {
+  if (event.target.id === "restore-file") {
+    handleRestoreFile(event.target.files[0]);
+    event.target.value = "";
   }
 });
 
